@@ -2630,7 +2630,7 @@ function renderLog() {
     html += `<div class="log-section-title">RUN</div>
     <div class="card"><div class="card-body">
       ${s.runPlan ? `<div style="font-size:13px;color:#005050;margin-bottom:10px;line-height:1.5;font-family:'Share Tech Mono',monospace">${esc(s.runPlan)}</div>` : ''}
-      ${s.targetPace ? `<div style="font-size:11px;color:#444444;margin-bottom:10px">🎯 ${esc(s.targetPace)}</div>` : ''}
+      ${s.targetPace ? `<div style="font-size:11px;color:#444444;margin-bottom:10px">Target: ${esc(s.targetPace)}</div>` : ''}
       <div style="font-size:11px;font-weight:700;color:#444444;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">Tyler</div>
       <div class="run-grid">
         <div><label class="field-label">Miles</label><input type="number" class="run-field" id="run-miles" step=".01" placeholder="0.0" value="${esc(s.miles)}"></div>
@@ -3133,7 +3133,7 @@ function renderHistory() {
     if (s.absActual) html += `<div class="history-ex"><div class="history-ex-name">Abs</div><div class="history-ex-actual">${esc(s.absActual)}</div></div>`;
 
     // Run
-    if (s.miles) html += `<div class="history-ex"><div class="history-ex-name">🏃 Run</div><div class="history-ex-actual">${esc(s.miles)} mi${s.time ? ' @ '+calcPace(s.miles,s.time)+'/mi' : ''}</div></div>`;
+    if (s.miles) html += `<div class="history-ex"><div class="history-ex-name">Run</div><div class="history-ex-actual">${esc(s.miles)} mi${s.time ? ' @ '+calcPace(s.miles,s.time)+'/mi' : ''}</div></div>`;
 
     // Scores
     const scores = [
@@ -4054,7 +4054,7 @@ function renderLog() {
   html += `<div class="log-section-title">ABS</div><div class="exercise-block"><div class="ex-body"><label class="field-label">Plan</label><div class="plan-field${s.isCustom?' editable':''}" id="abs-plan" ${s.isCustom?'contenteditable="true"':''}>${esc(s.abs||'')}</div><label class="field-label">Tyler</label><textarea class="actual-input" id="abs-actual" rows="2" placeholder="What you did…">${esc(s.absActual||'')}</textarea>${withLyd ? `<label class="field-label" style="color:#00006B;margin-top:6px;font-weight:bold">Lyd</label><textarea class="actual-input" id="lyd-abs-actual" rows="1" style="border-color:rgba(91,155,213,.4);background:rgba(91,155,213,.06)" placeholder="Lyd abs…">${esc(s.lydAbsActual||'')}</textarea>` : ''}</div></div>`;
 
   if (s.isRun || s.runPlan) {
-    html += `<div class="log-section-title">RUN</div><div class="card"><div class="card-body">${s.runPlan ? `<div style="font-size:13px;color:#005050;margin-bottom:10px;line-height:1.5;font-family:'Share Tech Mono',monospace">${esc(s.runPlan)}</div>` : ''}${s.targetPace ? `<div style="font-size:11px;color:#444444;margin-bottom:10px">🎯 ${esc(s.targetPace)}</div>` : ''}<div style="font-size:11px;font-weight:700;color:#444444;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">Tyler</div><div class="run-grid"><div><label class="field-label">Miles</label><input type="number" class="run-field" id="run-miles" step=".01" placeholder="0.0" value="${esc(s.miles||'')}"></div><div><label class="field-label">Time (min)</label><input type="number" class="run-field" id="run-time" step=".1" placeholder="0" value="${esc(s.time||'')}"></div><div><label class="field-label">Pace</label><div class="run-field" id="run-pace" style="font-size:13px;padding:10px">${calcPace(s.miles, s.time)}</div></div></div></div></div>`;
+    html += `<div class="log-section-title">RUN</div><div class="card"><div class="card-body">${s.runPlan ? `<div style="font-size:13px;color:#005050;margin-bottom:10px;line-height:1.5;font-family:'Share Tech Mono',monospace">${esc(s.runPlan)}</div>` : ''}${s.targetPace ? `<div style="font-size:11px;color:#444444;margin-bottom:10px">Target: ${esc(s.targetPace)}</div>` : ''}<div style="font-size:11px;font-weight:700;color:#444444;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">Tyler</div><div class="run-grid"><div><label class="field-label">Miles</label><input type="number" class="run-field" id="run-miles" step=".01" placeholder="0.0" value="${esc(s.miles||'')}"></div><div><label class="field-label">Time (min)</label><input type="number" class="run-field" id="run-time" step=".1" placeholder="0" value="${esc(s.time||'')}"></div><div><label class="field-label">Pace</label><div class="run-field" id="run-pace" style="font-size:13px;padding:10px">${calcPace(s.miles, s.time)}</div></div></div></div></div>`;
   }
 
   html += renderCheckinsAndNotes(s, false);
@@ -4702,7 +4702,7 @@ function renderLog() {
   html += `<div class="log-section-title">ABS</div><div class="exercise-block"><div class="ex-body"><label class="field-label">Plan</label><div class="plan-field${s.isCustom?' editable':''}" id="abs-plan" ${s.isCustom?'contenteditable="true"':''}>${esc(s.abs||'')}</div><label class="field-label">${primaryName}</label><textarea class="actual-input" id="abs-actual" rows="2" placeholder="What ${primaryName} did…">${esc(s.absActual||'')}</textarea>${withLyd ? `<label class="field-label" style="color:#00006B;margin-top:6px;font-weight:bold">Lyd</label><textarea class="actual-input" id="lyd-abs-actual" rows="1" style="border-color:rgba(91,155,213,.4);background:rgba(91,155,213,.06)" placeholder="Lyd abs…">${esc(s.lydAbsActual||'')}</textarea>` : ''}</div></div>`;
 
   if (s.isRun || s.runPlan) {
-    html += `<div class="log-section-title">RUN</div><div class="card"><div class="card-body">${s.runPlan ? `<div style="font-size:13px;color:#005050;margin-bottom:10px;line-height:1.5;font-family:'Share Tech Mono',monospace">${esc(s.runPlan)}</div>` : ''}${s.targetPace ? `<div style="font-size:11px;color:#444444;margin-bottom:10px">🎯 ${esc(s.targetPace)}</div>` : ''}<div style="font-size:11px;font-weight:700;color:#444444;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">${primaryName}</div><div class="run-grid"><div><label class="field-label">Miles</label><input type="number" class="run-field" id="run-miles" step=".01" placeholder="0.0" value="${esc(s.miles||'')}"></div><div><label class="field-label">Time (min)</label><input type="number" class="run-field" id="run-time" step=".1" placeholder="0" value="${esc(s.time||'')}"></div><div><label class="field-label">Pace</label><div class="run-field" id="run-pace" style="font-size:13px;padding:10px">${calcPace(s.miles, s.time)}</div></div></div></div></div>`;
+    html += `<div class="log-section-title">RUN</div><div class="card"><div class="card-body">${s.runPlan ? `<div style="font-size:13px;color:#005050;margin-bottom:10px;line-height:1.5;font-family:'Share Tech Mono',monospace">${esc(s.runPlan)}</div>` : ''}${s.targetPace ? `<div style="font-size:11px;color:#444444;margin-bottom:10px">Target: ${esc(s.targetPace)}</div>` : ''}<div style="font-size:11px;font-weight:700;color:#444444;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">${primaryName}</div><div class="run-grid"><div><label class="field-label">Miles</label><input type="number" class="run-field" id="run-miles" step=".01" placeholder="0.0" value="${esc(s.miles||'')}"></div><div><label class="field-label">Time (min)</label><input type="number" class="run-field" id="run-time" step=".1" placeholder="0" value="${esc(s.time||'')}"></div><div><label class="field-label">Pace</label><div class="run-field" id="run-pace" style="font-size:13px;padding:10px">${calcPace(s.miles, s.time)}</div></div></div></div></div>`;
   }
 
   html += renderCheckinsAndNotes(s, false);
@@ -5943,96 +5943,14 @@ function recentRunDistances() {
   [1, 2, 3, 5].forEach(x => { if (top.length < 4 && !top.includes(x)) top.push(x); });
   return top.sort((a, b) => a - b);
 }
-let quickRunWho = 'tyler';
-function openQuickRun() {
-  closeQuickRun();
-  const box = document.createElement('div');
-  box.className = 'qr-wrap'; box.id = 'quick-run';
-  const chips = recentRunDistances().map(mi => `<button type="button" class="qr-chip" data-mi="${mi}">${mi} mi</button>`).join('');
-  box.innerHTML = `<div class="qr-card" role="dialog" aria-label="Log a run">
-    <div class="qr-head"><b>LOG A RUN</b><span>${esc(fmtDate(currentDay))}</span><button type="button" class="qr-x" aria-label="Close">✕</button></div>
-    <div class="qr-who">${['tyler', 'lydia', 'both'].map(w => `<button type="button" class="qr-whobtn${quickRunWho === w ? ' on' : ''}" data-who="${w}">${w === 'tyler' ? 'Tyler' : w === 'lydia' ? 'Lyd' : 'Both'}</button>`).join('')}</div>
-    <div class="qr-grid">
-      <label>Miles<input id="qr-miles" type="number" step="any" inputmode="decimal" placeholder="3.1"></label>
-      <label>Time<input id="qr-time" type="text" inputmode="numeric" placeholder="3215 = 32:15" autocomplete="off"></label>
-    </div>
-    <div class="qr-chips">${chips}</div>
-    <div class="qr-pace" id="qr-pace">Pace —</div>
-    <div class="qr-grid">
-      <label>RPE<input id="qr-rpe" type="number" step="any" inputmode="decimal" placeholder="1-10"></label>
-      <label>Name<input id="qr-name" type="text" placeholder="Run" autocomplete="off"></label>
-    </div>
-    <label class="qr-notes">Notes<textarea id="qr-notes" rows="2" placeholder="How it felt, route…"></textarea></label>
-    <button type="button" class="btn-primary qr-save">SAVE RUN</button>
-  </div>`;
-  document.body.appendChild(box);
-  const $q = s => box.querySelector(s);
-  const upd = () => {
-    const mi = parseFloat($q('#qr-miles').value), t = parseRunTime($q('#qr-time').value);
-    $q('#qr-pace').textContent = t ? `${fmtRunTime(t)}${mi > 0 ? ` · ${calcPace(mi, t)}/mi` : ''}` : 'Pace —';
-  };
-  box.addEventListener('input', upd);
-  box.addEventListener('click', e => {
-    if (e.target === box || e.target.closest('.qr-x')) return closeQuickRun();
-    const c = e.target.closest('.qr-chip'); if (c) { $q('#qr-miles').value = c.dataset.mi; upd(); $q('#qr-time').focus(); return; }
-    const w = e.target.closest('.qr-whobtn'); if (w) { quickRunWho = w.dataset.who; box.querySelectorAll('.qr-whobtn').forEach(b => b.classList.toggle('on', b === w)); return; }
-    if (e.target.closest('.qr-save')) saveQuickRun();
-  });
-  box.addEventListener('keydown', e => { if (e.key === 'Escape') closeQuickRun(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveQuickRun(); } });
-  setTimeout(() => $q('#qr-miles').focus(), 50);
-}
-function closeQuickRun() { const b = document.getElementById('quick-run'); if (b) b.remove(); }
-function saveQuickRun() {
-  const box = document.getElementById('quick-run'); if (!box) return;
-  const miles = parseFloat(box.querySelector('#qr-miles').value);
-  const min = parseRunTime(box.querySelector('#qr-time').value);
-  if (!(miles > 0) && !min) { toast('Add the miles or the time'); box.querySelector('#qr-miles').focus(); return; }
-  const dk = dateKey(currentDay);
-  const base = {
-    date: dk, workoutType: 'Run', workoutName: box.querySelector('#qr-name').value.trim() || 'Run', isCustom: true, isRun: true,
-    miles: miles > 0 ? String(+miles.toFixed(2)) : '', time: min ? String(+min.toFixed(2)) : '',
-    rpe: box.querySelector('#qr-rpe').value.trim(), notes: box.querySelector('#qr-notes').value.trim(),
-    exercises: blankExercises(), warmup: '', warmupActual: '', jumps: '', jumpsActual: '', abs: '', absActual: '',
-    sleep: '', readiness: '', soreness: '', knee: '', hamstring: ''
-  };
-  const key = nextSessionKey(dk, Object.assign({}, loadAll(), loadLyd()));
-  if (quickRunWho !== 'lydia') {
-    const all = loadAll(); all[key] = Object.assign({}, base, { _sessionKey: key, withLydia: quickRunWho === 'both' }); saveAll(all);
-  }
-  if (quickRunWho !== 'tyler') {
-    const lyd = loadLyd();
-    lyd[key] = Object.assign({}, base, { _sessionKey: key, owner: 'lydia', lydiaOnly: quickRunWho === 'lydia', withTyler: quickRunWho === 'both' });
-    saveLyd(lyd);
-  }
-  closeQuickRun();
-  toast(`Run saved ✓ ${base.miles ? base.miles + ' mi' : ''}${base.time ? ' · ' + fmtRunTime(base.time) : ''}`);
-  renderToday(); if (typeof renderHistory === 'function') renderHistory();
-}
 (function () {
   const css = document.createElement('style');
   css.textContent = `
-    .qr-open { display: block; width: calc(100% - 32px); margin: 10px 16px 6px; padding: 12px; font-size: 16px; }
-    .qr-wrap { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 9998; display: flex; align-items: flex-end; justify-content: center; }
-    .qr-card { background: #c0c0c0; border: 2px solid #000; width: 100%; max-width: 480px; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box; }
-    .qr-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .qr-head span { font-size: 12px; color: #444; } .qr-x { margin-left: auto; }
-    .qr-who { display: flex; gap: 6px; margin-bottom: 10px; } .qr-whobtn { flex: 1; padding: 8px; } .qr-whobtn.on { background: #000080; color: #fff; }
-    .qr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
-    .qr-grid label, .qr-notes { display: flex; flex-direction: column; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: #444; gap: 3px; }
-    .qr-grid input, .qr-notes textarea { font-size: 18px; padding: 8px; border: 1px solid #808080; background: #fff; box-sizing: border-box; width: 100%; }
-    .qr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .qr-chip { padding: 6px 10px; }
-    .qr-pace { font-size: 14px; margin-bottom: 10px; color: #000080; font-weight: bold; }
-    .qr-notes { margin-bottom: 10px; } .qr-card .qr-save { width: 100%; }`;
+    .qr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .qr-chip { padding: 6px 10px; }
+    .run-top .run-field { font-size: 18px; }`;
   document.head.appendChild(css);
   // Strava card retired from Settings
   const st = document.getElementById('strava-status'); const card = st && st.closest('.card'); if (card) card.style.display = 'none';
-  // "Log a run" button at the top of Today
-  const origToday = window.renderToday;
-  window.renderToday = function () {
-    const r = origToday.apply(this, arguments);
-    const tc = document.getElementById('today-content');
-    if (tc && !tc.querySelector('.qr-open')) tc.insertAdjacentHTML('afterbegin', '<button class="btn-primary qr-open" onclick="openQuickRun()">🏃 LOG A RUN</button>');
-    return r;
-  };
   // the full Run log: same easy time box (digits or mm:ss), saved as minutes like before
   const origLog = window.renderLog;
   window.renderLog = function () {
@@ -6042,6 +5960,24 @@ function saveQuickRun() {
       const cur = t.value; t.type = 'text'; t.setAttribute('inputmode', 'numeric'); t.placeholder = '3215 = 32:15';
       t.value = cur ? fmtRunTime(cur) : '';
       const lab = t.previousElementSibling; if (lab && /Time/.test(lab.textContent)) lab.textContent = 'Time';
+    }
+    // Runs: the run card goes first, with distance buttons; exercises below are optional
+    if (activeSession && activeSession.workoutType === 'Run') {
+      const lc = document.getElementById('log-content'), miles = document.getElementById('run-miles');
+      const card = miles && miles.closest('.card'), title = card && card.previousElementSibling;
+      const head = lc && lc.firstElementChild;
+      if (card && head && title && /RUN/.test(title.textContent)) {
+        head.after(title); title.after(card); card.classList.add('run-top');
+        const grid = card.querySelector('.run-grid');
+        if (grid && !card.querySelector('.qr-chips')) {
+          grid.insertAdjacentHTML('afterend', `<div class="qr-chips">${recentRunDistances().map(mi => `<button type="button" class="qr-chip" data-mi="${mi}">${mi} mi</button>`).join('')}</div>`);
+          card.querySelector('.qr-chips').addEventListener('click', e => {
+            const c = e.target.closest('.qr-chip'); if (!c) return;
+            miles.value = c.dataset.mi; miles.dispatchEvent(new Event('input', { bubbles: true })); t.focus();
+          });
+        }
+        lc.querySelectorAll('.log-section-title').forEach(el => { if (el.textContent.trim() === 'EXERCISES') el.textContent = 'EXERCISES (OPTIONAL)'; });
+      }
     }
     return r;
   };
