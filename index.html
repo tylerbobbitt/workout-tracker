@@ -5946,7 +5946,6 @@ function recentRunDistances() {
 (function () {
   const css = document.createElement('style');
   css.textContent = `
-    .qr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .qr-chip { padding: 6px 10px; }
     .run-top .run-field { font-size: 18px; }`;
   document.head.appendChild(css);
   // Strava card retired from Settings
@@ -5957,10 +5956,11 @@ function recentRunDistances() {
     const r = origLog.apply(this, arguments);
     const t = document.getElementById('run-time');
     if (t && t.type !== 'text') {
-      const cur = t.value; t.type = 'text'; t.setAttribute('inputmode', 'numeric'); t.placeholder = '3215 = 32:15';
+      const cur = t.value; t.type = 'text'; t.setAttribute('inputmode', 'numeric'); t.placeholder = '';
       t.value = cur ? fmtRunTime(cur) : '';
       const lab = t.previousElementSibling; if (lab && /Time/.test(lab.textContent)) lab.textContent = 'Time';
     }
+    setupRunBoxes();
     // Runs: the run card goes first, with distance buttons; exercises below are optional
     if (activeSession && activeSession.workoutType === 'Run') {
       const lc = document.getElementById('log-content'), miles = document.getElementById('run-miles');
@@ -5968,23 +5968,34 @@ function recentRunDistances() {
       const head = lc && lc.firstElementChild;
       if (card && head && title && /RUN/.test(title.textContent)) {
         head.after(title); title.after(card); card.classList.add('run-top');
-        const grid = card.querySelector('.run-grid');
-        if (grid && !card.querySelector('.qr-chips')) {
-          grid.insertAdjacentHTML('afterend', `<div class="qr-chips">${recentRunDistances().map(mi => `<button type="button" class="qr-chip" data-mi="${mi}">${mi} mi</button>`).join('')}</div>`);
-          card.querySelector('.qr-chips').addEventListener('click', e => {
-            const c = e.target.closest('.qr-chip'); if (!c) return;
-            miles.value = c.dataset.mi; miles.dispatchEvent(new Event('input', { bubbles: true })); t.focus();
-          });
-        }
         lc.querySelectorAll('.log-section-title').forEach(el => { if (el.textContent.trim() === 'EXERCISES') el.textContent = 'EXERCISES (OPTIONAL)'; });
       }
     }
     return r;
   };
-  window.updatePaceDisplay = function () {
-    const mi = document.getElementById('run-miles')?.value, tm = parseRunTime(document.getElementById('run-time')?.value);
-    const el = document.getElementById('run-pace'); if (el) el.textContent = calcPace(mi, tm) + '/mi';
-  };
+  window.updatePaceDisplay = function () {};   // the run boxes below handle this
+  // Miles, Pace, Time: type miles and pace (or miles and time) and the other one fills in
+  function setupRunBoxes() {
+    const mi = document.getElementById('run-miles'), tm = document.getElementById('run-time'), old = document.getElementById('run-pace');
+    if (!mi || !tm || !old || old.tagName === 'INPUT') return;
+    const pace = document.createElement('input');
+    pace.type = 'text'; pace.id = 'run-pace'; pace.className = 'run-field'; pace.setAttribute('inputmode', 'numeric'); pace.autocomplete = 'off';
+    const m0 = parseFloat(mi.value), t0 = parseRunTime(tm.value);
+    pace.value = m0 > 0 && t0 ? fmtRunTime(t0 / m0) : '';
+    old.replaceWith(pace);
+    const lab = pace.previousElementSibling; if (lab) lab.textContent = 'Pace /mi';
+    // order the boxes Miles, Pace, Time
+    const cell = el => el.closest('.run-grid > div') || el.parentElement;
+    const grid = cell(mi).parentElement; grid.append(cell(mi), cell(pace), cell(tm));
+    let last = 'pace';
+    const fromPace = () => { const m = parseFloat(mi.value), p = parseRunTime(pace.value); if (m > 0 && p) tm.value = fmtRunTime(p * m); };
+    const fromTime = () => { const m = parseFloat(mi.value), t = parseRunTime(tm.value); pace.value = m > 0 && t ? fmtRunTime(t / m) : ''; };
+    pace.addEventListener('input', () => { last = 'pace'; fromPace(); });
+    tm.addEventListener('input', () => { last = 'time'; fromTime(); });
+    mi.addEventListener('input', () => { if (last === 'pace' && pace.value) fromPace(); else fromTime(); });
+    // tidy what was typed (915 -> 9:15) when leaving the box
+    [pace, tm].forEach(el => el.addEventListener('blur', () => { const v = parseRunTime(el.value); if (v) el.value = fmtRunTime(v); }));
+  }
   const origCollect = window.collectFormData;
   window.collectFormData = function () {
     const r = origCollect.apply(this, arguments);
