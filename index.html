@@ -5910,6 +5910,153 @@ function showStravaAppFields() {
   const c = document.getElementById('btn-strava-auth'); if (c) c.disabled = !(a.id && a.secret);
 }
 (function () { const orig = window.updateStravaStatus; window.updateStravaStatus = function () { const r = orig.apply(this, arguments); showStravaAppFields(); return r; }; })();
+
+// ── Quick run logging (Strava sync retired) ───────────────────────────────
+// Time can be typed as digits only: 32 = 32:00, 3215 = 32:15, 10512 = 1:05:12; "32:15" and "32.25" work too.
+function parseRunTime(v) {
+  const s = String(v == null ? '' : v).trim(); if (!s) return null;
+  if (s.includes(':')) {
+    const p = s.split(':').map(x => parseFloat(x) || 0);
+    const sec = p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+    return sec > 0 ? sec / 60 : null;
+  }
+  if (s.includes('.')) { const m = parseFloat(s); return m > 0 ? m : null; }
+  const d = s.replace(/\D/g, ''); if (!d) return null;
+  let sec;
+  if (d.length <= 2) sec = +d * 60;
+  else if (d.length <= 4) sec = +d.slice(0, -2) * 60 + +d.slice(-2);
+  else sec = +d.slice(0, -4) * 3600 + +d.slice(-4, -2) * 60 + +d.slice(-2);
+  return sec > 0 ? sec / 60 : null;
+}
+function fmtRunTime(min) {
+  const m = parseFloat(min); if (!(m > 0)) return '';
+  let sec = Math.round(m * 60); const h = Math.floor(sec / 3600); sec -= h * 3600;
+  const mm = Math.floor(sec / 60), ss = sec % 60;
+  return h ? `${h}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`;
+}
+function recentRunDistances() {
+  const runs = [];
+  [loadAll(), loadLyd()].forEach(st => Object.keys(st).forEach(k => { const s = st[k]; if (s && (s.isRun || s.workoutType === 'Run') && parseFloat(s.miles) > 0) runs.push({ k, mi: Math.round(parseFloat(s.miles) * 4) / 4 }); }));
+  runs.sort((a, b) => (a.k < b.k ? 1 : -1));
+  const count = {}; runs.slice(0, 30).forEach(r => { count[r.mi] = (count[r.mi] || 0) + 1; });
+  const top = Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 4).map(Number);
+  [1, 2, 3, 5].forEach(x => { if (top.length < 4 && !top.includes(x)) top.push(x); });
+  return top.sort((a, b) => a - b);
+}
+let quickRunWho = 'tyler';
+function openQuickRun() {
+  closeQuickRun();
+  const box = document.createElement('div');
+  box.className = 'qr-wrap'; box.id = 'quick-run';
+  const chips = recentRunDistances().map(mi => `<button type="button" class="qr-chip" data-mi="${mi}">${mi} mi</button>`).join('');
+  box.innerHTML = `<div class="qr-card" role="dialog" aria-label="Log a run">
+    <div class="qr-head"><b>LOG A RUN</b><span>${esc(fmtDate(currentDay))}</span><button type="button" class="qr-x" aria-label="Close">✕</button></div>
+    <div class="qr-who">${['tyler', 'lydia', 'both'].map(w => `<button type="button" class="qr-whobtn${quickRunWho === w ? ' on' : ''}" data-who="${w}">${w === 'tyler' ? 'Tyler' : w === 'lydia' ? 'Lyd' : 'Both'}</button>`).join('')}</div>
+    <div class="qr-grid">
+      <label>Miles<input id="qr-miles" type="number" step="any" inputmode="decimal" placeholder="3.1"></label>
+      <label>Time<input id="qr-time" type="text" inputmode="numeric" placeholder="3215 = 32:15" autocomplete="off"></label>
+    </div>
+    <div class="qr-chips">${chips}</div>
+    <div class="qr-pace" id="qr-pace">Pace —</div>
+    <div class="qr-grid">
+      <label>RPE<input id="qr-rpe" type="number" step="any" inputmode="decimal" placeholder="1-10"></label>
+      <label>Name<input id="qr-name" type="text" placeholder="Run" autocomplete="off"></label>
+    </div>
+    <label class="qr-notes">Notes<textarea id="qr-notes" rows="2" placeholder="How it felt, route…"></textarea></label>
+    <button type="button" class="btn-primary qr-save">SAVE RUN</button>
+  </div>`;
+  document.body.appendChild(box);
+  const $q = s => box.querySelector(s);
+  const upd = () => {
+    const mi = parseFloat($q('#qr-miles').value), t = parseRunTime($q('#qr-time').value);
+    $q('#qr-pace').textContent = t ? `${fmtRunTime(t)}${mi > 0 ? ` · ${calcPace(mi, t)}/mi` : ''}` : 'Pace —';
+  };
+  box.addEventListener('input', upd);
+  box.addEventListener('click', e => {
+    if (e.target === box || e.target.closest('.qr-x')) return closeQuickRun();
+    const c = e.target.closest('.qr-chip'); if (c) { $q('#qr-miles').value = c.dataset.mi; upd(); $q('#qr-time').focus(); return; }
+    const w = e.target.closest('.qr-whobtn'); if (w) { quickRunWho = w.dataset.who; box.querySelectorAll('.qr-whobtn').forEach(b => b.classList.toggle('on', b === w)); return; }
+    if (e.target.closest('.qr-save')) saveQuickRun();
+  });
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') closeQuickRun(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveQuickRun(); } });
+  setTimeout(() => $q('#qr-miles').focus(), 50);
+}
+function closeQuickRun() { const b = document.getElementById('quick-run'); if (b) b.remove(); }
+function saveQuickRun() {
+  const box = document.getElementById('quick-run'); if (!box) return;
+  const miles = parseFloat(box.querySelector('#qr-miles').value);
+  const min = parseRunTime(box.querySelector('#qr-time').value);
+  if (!(miles > 0) && !min) { toast('Add the miles or the time'); box.querySelector('#qr-miles').focus(); return; }
+  const dk = dateKey(currentDay);
+  const base = {
+    date: dk, workoutType: 'Run', workoutName: box.querySelector('#qr-name').value.trim() || 'Run', isCustom: true, isRun: true,
+    miles: miles > 0 ? String(+miles.toFixed(2)) : '', time: min ? String(+min.toFixed(2)) : '',
+    rpe: box.querySelector('#qr-rpe').value.trim(), notes: box.querySelector('#qr-notes').value.trim(),
+    exercises: blankExercises(), warmup: '', warmupActual: '', jumps: '', jumpsActual: '', abs: '', absActual: '',
+    sleep: '', readiness: '', soreness: '', knee: '', hamstring: ''
+  };
+  const key = nextSessionKey(dk, Object.assign({}, loadAll(), loadLyd()));
+  if (quickRunWho !== 'lydia') {
+    const all = loadAll(); all[key] = Object.assign({}, base, { _sessionKey: key, withLydia: quickRunWho === 'both' }); saveAll(all);
+  }
+  if (quickRunWho !== 'tyler') {
+    const lyd = loadLyd();
+    lyd[key] = Object.assign({}, base, { _sessionKey: key, owner: 'lydia', lydiaOnly: quickRunWho === 'lydia', withTyler: quickRunWho === 'both' });
+    saveLyd(lyd);
+  }
+  closeQuickRun();
+  toast(`Run saved ✓ ${base.miles ? base.miles + ' mi' : ''}${base.time ? ' · ' + fmtRunTime(base.time) : ''}`);
+  renderToday(); if (typeof renderHistory === 'function') renderHistory();
+}
+(function () {
+  const css = document.createElement('style');
+  css.textContent = `
+    .qr-open { display: block; width: calc(100% - 32px); margin: 10px 16px 6px; padding: 12px; font-size: 16px; }
+    .qr-wrap { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 9998; display: flex; align-items: flex-end; justify-content: center; }
+    .qr-card { background: #c0c0c0; border: 2px solid #000; width: 100%; max-width: 480px; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+    .qr-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .qr-head span { font-size: 12px; color: #444; } .qr-x { margin-left: auto; }
+    .qr-who { display: flex; gap: 6px; margin-bottom: 10px; } .qr-whobtn { flex: 1; padding: 8px; } .qr-whobtn.on { background: #000080; color: #fff; }
+    .qr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+    .qr-grid label, .qr-notes { display: flex; flex-direction: column; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: #444; gap: 3px; }
+    .qr-grid input, .qr-notes textarea { font-size: 18px; padding: 8px; border: 1px solid #808080; background: #fff; box-sizing: border-box; width: 100%; }
+    .qr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .qr-chip { padding: 6px 10px; }
+    .qr-pace { font-size: 14px; margin-bottom: 10px; color: #000080; font-weight: bold; }
+    .qr-notes { margin-bottom: 10px; } .qr-card .qr-save { width: 100%; }`;
+  document.head.appendChild(css);
+  // Strava card retired from Settings
+  const st = document.getElementById('strava-status'); const card = st && st.closest('.card'); if (card) card.style.display = 'none';
+  // "Log a run" button at the top of Today
+  const origToday = window.renderToday;
+  window.renderToday = function () {
+    const r = origToday.apply(this, arguments);
+    const tc = document.getElementById('today-content');
+    if (tc && !tc.querySelector('.qr-open')) tc.insertAdjacentHTML('afterbegin', '<button class="btn-primary qr-open" onclick="openQuickRun()">🏃 LOG A RUN</button>');
+    return r;
+  };
+  // the full Run log: same easy time box (digits or mm:ss), saved as minutes like before
+  const origLog = window.renderLog;
+  window.renderLog = function () {
+    const r = origLog.apply(this, arguments);
+    const t = document.getElementById('run-time');
+    if (t && t.type !== 'text') {
+      const cur = t.value; t.type = 'text'; t.setAttribute('inputmode', 'numeric'); t.placeholder = '3215 = 32:15';
+      t.value = cur ? fmtRunTime(cur) : '';
+      const lab = t.previousElementSibling; if (lab && /Time/.test(lab.textContent)) lab.textContent = 'Time';
+    }
+    return r;
+  };
+  window.updatePaceDisplay = function () {
+    const mi = document.getElementById('run-miles')?.value, tm = parseRunTime(document.getElementById('run-time')?.value);
+    const el = document.getElementById('run-pace'); if (el) el.textContent = calcPace(mi, tm) + '/mi';
+  };
+  const origCollect = window.collectFormData;
+  window.collectFormData = function () {
+    const r = origCollect.apply(this, arguments);
+    const t = document.getElementById('run-time');
+    if (activeSession && t && t.type === 'text') { const m = parseRunTime(t.value); activeSession.time = m ? String(+m.toFixed(2)) : ''; }
+    return r;
+  };
+})();
 </script>
 
 <nav class="nav">
