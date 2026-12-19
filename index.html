@@ -5538,6 +5538,7 @@ importCSV = function() {
     .prev-guide { margin: 4px 0 6px; font-size: 12px; line-height: 1.35; color: #555; opacity: .6; font-style: italic; }
     .prev-guide:empty { display: none; }
     .prev-guide .pg-date { font-style: normal; font-weight: bold; margin-right: 4px; }
+    .prev-guide .pg-name { font-style: normal; }
     .prev-guide.lyd { color: #00006B; }
     #autosave-status { padding: 0 16px 6px; font-size: 11px; color: #555; text-align: center; min-height: 14px; }
     .strava-handoff { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -5556,24 +5557,96 @@ importCSV = function() {
 })();
 
 // ---------- 2) no Plan boxes; your last 2 logs of that exercise as a faded guide ----------
+// ── Looser exercise-name matching for the recent-log guide ───────────────
+// "Cable Lat Pull Throughs" = "cable lat pullthroughs" = "Cable Lat PullThroughs (Rope)"; "Tricep Cable Pushdowns" =
+// "Cable Tricep Pushdowns"; SA/SL/DB/BB/KB/SM = single arm/single leg/dumbbell/barbell/kettlebell/smith;
+// Abduction = Abductor(s); supersets ("X SS Y") match either half; near spellings (one or two letters off) count.
+const EX_ABBR = { bb: 'barbell', db: 'dumbbell', dbs: 'dumbbell', kb: 'kettlebell', kbs: 'kettlebell', sa: 'single arm', sl: 'single leg', sm: 'smith',
+  bss: 'bulgarian split squat', bsss: 'bulgarian split squat', ohp: 'overhead press', rdls: 'rdl', tri: 'tricep', tris: 'tricep', bi: 'bicep', bis: 'bicep',
+  hammers: 'hammer', calves: 'calf', flyes: 'fly', flies: 'fly', ext: 'extension', exts: 'extension', lat: 'lat', lats: 'lat', ham: 'hamstring', hams: 'hamstring' };
+const EX_JOIN = [['pull', 'through'], ['pull', 'up'], ['push', 'up'], ['chin', 'up'], ['pull', 'down'], ['push', 'down'], ['step', 'up'], ['kick', 'back'], ['pull', 'over']];
+const EX_FILLER = new Set(['machine', 'rope', 'the', 'a', 'with', 'and', 'grip', 'exercise', 'ex']);
+function exStem(w) {
+  if (/^(abduct|adduct)/.test(w)) return w.slice(0, 6);
+  if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y';
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us')) return w.slice(0, -1);
+  return w;
+}
+function exTokens(part) {
+  let words = String(part || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  words = words.flatMap(w => (EX_ABBR[w] || w).split(' ')).map(exStem);
+  for (let i = 0; i < words.length - 1; i++)
+    for (const [a, b] of EX_JOIN) if (words[i] === a && words[i + 1] === b) { words.splice(i, 2, a + b); break; }
+  const i = words.indexOf('bench'); if (i >= 0 && words[i + 1] !== 'press' && !words.some(w => /curl|row|dip|jump|step/.test(w))) words.splice(i + 1, 0, 'press');
+  return words;
+}
+const exPartsCache = new Map();
+function exParts(name) { const k = String(name || ''); if (!exPartsCache.has(k)) exPartsCache.set(k, exPartsRaw(k)); return exPartsCache.get(k); }
+function exPartsRaw(name) {   // the whole name, plus each half of a superset / "A / B" / "A + B"
+  const raw = String(name || '').replace(/^\s*ss\s+/i, '');
+  const parts = raw.split(/\s+ss\s+|\s*\+\s*|\s*\/\s*|\s+to\s+/i).filter(p => p.trim());
+  const list = [raw.replace(/\//g, ' '), ...(parts.length > 1 ? parts : [])];
+  return list.map(p => { const t = exTokens(p); let core = t.filter(w => !EX_FILLER.has(w));
+    if (core.some(w => w === 'abduct' || w === 'adduct')) core = core.filter(w => w !== 'hip');   // "Hip Abduction" = "Abductor Machine"
+    return { set: new Set(t), core: new Set(core), key: [...core].sort().join(' ') }; })
+    .filter(p => p.core.size);
+}
+function exEdit(a, b) {   // Levenshtein, stops early past 2
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); best = Math.min(best, cur[j]); }
+    if (best > 2) return 3; prev = cur;
+  }
+  return prev[b.length];
+}
+// typo allowance: same words except one, and that one is a longer word a letter or two off (never abduct/adduct)
+const EX_NEVER_SAME = new Set(['abduct|adduct', 'adduct|abduct', 'pullup|pushup', 'pushup|pullup', 'pulldown|pushdown', 'pushdown|pulldown']);
+function exNearSame(a, b) {
+  if (a.core.size !== b.core.size) return false;
+  const onlyA = [...a.core].filter(w => !b.core.has(w)), onlyB = [...b.core].filter(w => !a.core.has(w));
+  if (onlyA.length !== 1 || onlyB.length !== 1) return false;
+  const x = onlyA[0], y = onlyB[0];
+  if (EX_NEVER_SAME.has(x + '|' + y) || Math.min(x.length, y.length) < 5) return false;
+  return exEdit(x, y) <= (Math.min(x.length, y.length) >= 9 ? 2 : 1);
+}
+// 1 = same exercise, 2 = close (one word more or less), 3 = loose (you typed one distinctive word of it), 0 = different
+function exMatchTier(typed, logged) {
+  const A = exParts(typed), B = exParts(logged);
+  let tier = 0;
+  const better = t => { if (t && (!tier || t < tier)) tier = t; };
+  for (const a of A) for (const b of B) {
+    if (a.key === b.key || a.key.replace(/ /g, '') === b.key.replace(/ /g, '') || exNearSame(a, b)) return 1;
+    const [small, big] = a.core.size <= b.core.size ? [a.core, b.core] : [b.core, a.core];
+    if ([...small].every(w => big.has(w))) {
+      if (small.size >= 2 && big.size - small.size <= 1) better(2);
+      else if (small.size === 1 && [...small][0].length >= 6 && small === a.core) better(3);
+    }
+  }
+  return tier;
+}
 const normExName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const shortDate = key => { const d = safeDateFromKey(String(key).slice(0, 10)); return d && !isNaN(d) ? `${MONTH_NAMES[d.getMonth()]} ${d.getDate()}` : String(key).slice(0, 10); };
 function recentExerciseLogs(name, owner, excludeKey) {
-  const want = normExName(name); if (!want) return [];
+  if (!normExName(name)) return [];
   const store = owner === 'lydia' ? loadLyd() : loadAll();
   const hits = [];
   Object.keys(store).forEach(key => {
     if (key === excludeKey) return;
     const s = store[key]; if (!s || !Array.isArray(s.exercises)) return;
     s.exercises.forEach(ex => {
-      if (ex && String(ex.actual || '').trim() && normExName(ex.name) === want) hits.push({ key, actual: String(ex.actual).trim() });
+      if (!ex || !String(ex.actual || '').trim() || !String(ex.name || '').trim()) return;
+      const tier = exMatchTier(name, ex.name);
+      if (tier) hits.push({ key, tier, name: String(ex.name).trim(), actual: String(ex.actual).trim() });
     });
   });
-  hits.sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
+  // closest matches first (newest within each), so a near match only fills in when there aren't 2 of the same one
+  hits.sort((a, b) => a.tier - b.tier || (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
   return hits.slice(0, 2);
 }
 function guideHTML(list) {
-  return list.map(h => `<div><span class="pg-date">${esc(shortDate(h.key))}</span>${esc(h.actual).replace(/\n/g, ' · ')}</div>`).join('');
+  return list.map(h => `<div><span class="pg-date">${esc(shortDate(h.key))}</span>${h.tier > 1 ? `<span class="pg-name">(${esc(h.name)})</span> ` : ''}${esc(h.actual).replace(/\n/g, ' · ')}</div>`).join('');
 }
 function updateExerciseGuide(i) {
   const s = activeSession; if (!s) return;
