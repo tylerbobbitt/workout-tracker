@@ -1458,6 +1458,12 @@ textarea.actual-input:disabled { background: var(--win-face); }
   <div class="card">
     <div class="card-header"><span class="card-title">Strava</span><span id="strava-status" style="font-size:12px;color:#444444">...</span></div>
     <div class="card-body">
+      <div id="strava-app-box" style="margin-bottom:10px;font-size:12px;line-height:1.5">
+        <div style="margin-bottom:4px"><b>Your Strava app</b> — from <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> (Authorization Callback Domain: <b>tylerbobbitt.github.io</b>)</div>
+        <input id="strava-app-id" inputmode="numeric" placeholder="Client ID" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px;margin-bottom:6px;border:1px solid #999;background:#fff" onchange="saveStravaAppFields()">
+        <input id="strava-app-secret" type="password" placeholder="Client Secret" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px;margin-bottom:4px;border:1px solid #999;background:#fff" onchange="saveStravaAppFields()">
+        <div id="strava-app-note" style="color:#444"></div>
+      </div>
       <button id="btn-strava-auth" onclick="connectStrava()" class="settings-btn" style="background:#FC4C02;color:#fff;font-weight:bold;text-align:center">Connect Strava</button>
       <button onclick="pasteStravaConnection()" class="settings-btn" style="text-align:center">Paste connection (from Safari)</button>
       <button id="btn-strava" onclick="syncStrava()" class="settings-btn" style="background:#FC4C02;color:#fff;font-weight:bold;text-align:center">Sync Strava Runs</button>
@@ -3158,8 +3164,9 @@ function editFromHistory(dk) {
 }
 
 const BACKUP_URL = "https://script.google.com/macros/s/AKfycbwOwT4zFJxMiDe_RVv7yAKUp2uIYTHpIRezQxFt5P1vkmeMQPBw0Cfbs-_mYgFgNkLIvg/exec";
-const STRAVA_CLIENT_ID = "237148";
-const STRAVA_CLIENT_SECRET = "0276a8d94ac38b424c72efabcc7dc923db9af038";
+// Your own Strava API app (Settings → Strava). Kept on this device only, never in the page code.
+const STRAVA_APP_KEY = 'wt_strava_app_v1';
+function stravaApp() { try { return JSON.parse(localStorage.getItem(STRAVA_APP_KEY) || '{}') || {}; } catch (e) { return {}; } }
 const STRAVA_KEY = "wt_strava_v1";
 
 async function backupToSheet() {
@@ -3233,7 +3240,7 @@ function connectStrava() {
   const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
   localStorage.setItem("wt_strava_oauth_state", state);
   const params = new URLSearchParams({
-    client_id: STRAVA_CLIENT_ID,
+    client_id: stravaApp().id,
     redirect_uri: redirect,
     response_type: "code",
     approval_prompt: "auto",
@@ -3262,8 +3269,8 @@ async function exchangeStravaCode(code, scope) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      client_id:     STRAVA_CLIENT_ID,
-      client_secret: STRAVA_CLIENT_SECRET,
+      client_id:     stravaApp().id,
+      client_secret: stravaApp().secret,
       code:          code,
       grant_type:    "authorization_code"
     })
@@ -3293,8 +3300,8 @@ async function getValidStravaToken() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        client_id:     STRAVA_CLIENT_ID,
-        client_secret: STRAVA_CLIENT_SECRET,
+        client_id:     stravaApp().id,
+        client_secret: stravaApp().secret,
         refresh_token: tokens.refresh_token,
         grant_type:    "refresh_token"
       })
@@ -5780,17 +5787,17 @@ function scheduleAutoSave() {
 const STRAVA_HANDOFF_PREFIX = 'TRAINSTRAVA:';
 function isHomeScreenApp() { return !!(window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)); }
 function isPhoneBrowser() { return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent); }
-function showStravaHandoff(refresh) {
+function showStravaHandoff(payload) {
   const wrap = document.createElement('div');
   wrap.className = 'strava-handoff';
-  wrap.innerHTML = `<div class="box"><b>Strava is connected ✓</b>
-    <p>If you use Train from your home screen, it keeps its own data, so give it this connection:</p>
+  wrap.innerHTML = `<div class="box"><b>Strava approved ✓ — one more step</b>
+    <p>Your home-screen Train app keeps its own data, so hand it this connection (it works for about 10 minutes):</p>
     <ol style="padding-left:18px;margin:6px 0"><li>Tap <b>Copy connection</b></li><li>Open Train from your home screen</li><li>Settings → Strava → <b>Paste connection</b></li></ol>
     <button class="settings-btn" style="background:#FC4C02;color:#fff;font-weight:bold" data-copy>Copy connection</button>
     <button class="settings-btn" data-close>I use Train in this browser — close</button></div>`;
   wrap.querySelector('[data-copy]').addEventListener('click', async e => {
-    try { await navigator.clipboard.writeText(STRAVA_HANDOFF_PREFIX + refresh); e.target.textContent = 'Copied ✓ — now open Train'; }
-    catch (err) { prompt('Copy this, then paste it in Train → Settings → Strava:', STRAVA_HANDOFF_PREFIX + refresh); }
+    try { await navigator.clipboard.writeText(payload); e.target.textContent = 'Copied ✓ — now open Train'; }
+    catch (err) { prompt('Copy this, then paste it in Train → Settings → Strava:', payload); }
   });
   wrap.querySelector('[data-close]').addEventListener('click', () => wrap.remove());
   document.body.appendChild(wrap);
@@ -5799,6 +5806,13 @@ async function pasteStravaConnection() {
   let text = '';
   try { text = await navigator.clipboard.readText(); } catch (e) { text = ''; }
   if (!text) text = prompt('Paste the Strava connection you copied:') || '';
+  const codeM = String(text).trim().match(/^TRAINSTRAVACODE:([A-Za-z0-9]{20,})$/);
+  if (codeM) {
+    if (!(stravaApp().id && stravaApp().secret)) { toast('Add your Strava app ID and secret above first'); return; }
+    const refresh = await exchangeStravaCode(codeM[1], 'read,activity:read_all');
+    if (refresh) { toast('Strava connected ✓ — syncing'); syncStrava(); }
+    return;
+  }
   const m = String(text).trim().match(/^(?:TRAINSTRAVA:)?([A-Za-z0-9]{20,})$/);
   if (!m) { toast('That isn\u2019t a Strava connection — copy it again from Safari'); return; }
   const previous = localStorage.getItem(STRAVA_KEY);
@@ -5810,10 +5824,11 @@ async function pasteStravaConnection() {
   else toast('That connection didn\u2019t work — tap Connect Strava again');
 }
 function connectStrava() {
+  if (!(stravaApp().id && stravaApp().secret)) { toast('Add your Strava app ID and secret first'); return; }
   const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
   localStorage.setItem('wt_strava_oauth_state', state);
   const params = new URLSearchParams({
-    client_id: STRAVA_CLIENT_ID, redirect_uri: currentRedirectUri(), response_type: 'code',
+    client_id: stravaApp().id, redirect_uri: currentRedirectUri(), response_type: 'code',
     approval_prompt: 'auto', scope: 'read,activity:read_all', state
   });
   window.location.href = 'https://www.strava.com/oauth/authorize?' + params.toString();
@@ -5822,7 +5837,7 @@ async function exchangeStravaCode(code, scope) {
   try {
     const res = await fetch('https://www.strava.com/oauth/token', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: STRAVA_CLIENT_ID, client_secret: STRAVA_CLIENT_SECRET, code, grant_type: 'authorization_code' })
+      body: JSON.stringify({ client_id: stravaApp().id, client_secret: stravaApp().secret, code, grant_type: 'authorization_code' })
     });
     const d = await res.json();
     if (d.refresh_token) {
@@ -5850,10 +5865,11 @@ function checkStravaCallback() {
   const sc = scope.split(',');
   if (!(sc.includes('activity:read_all') || sc.includes('read_all') || sc.includes('activity:read')))
     alert('Strava was connected without activity access. Tap Connect Strava again and leave "View data about your private activities" ticked.');
+  if (!(stravaApp().id && stravaApp().secret)) { showStravaHandoff('TRAINSTRAVACODE:' + code); return; }
   exchangeStravaCode(code, scope).then(refresh => {
     if (!refresh) return;
     // came back in a browser other than the home-screen app (or with no record of starting here): offer the hand-off
-    if (!isHomeScreenApp() && (isPhoneBrowser() || !expected)) showStravaHandoff(refresh);
+    if (!isHomeScreenApp() && (isPhoneBrowser() || !expected)) showStravaHandoff(STRAVA_HANDOFF_PREFIX + refresh);
     else { toast('Strava connected ✓ — syncing'); syncStrava(); }
   });
 }
@@ -5876,6 +5892,24 @@ async function explainStravaRefusal(token, status, body) {
   else if (status === 429) hint = 'Strava\u2019s rate limit — wait 15 minutes and try again.';
   alert(`Strava refused the sync (${status} ${body && body.message || ''}${detail ? ' — ' + detail : ''}).\n\nConnected account: ${who}\nAccess granted: ${scope}\n\n${hint}`);
 }
+
+function saveStravaAppFields() {
+  const id = (document.getElementById('strava-app-id').value || '').trim();
+  const secret = (document.getElementById('strava-app-secret').value || '').trim();
+  const prev = stravaApp();
+  localStorage.setItem(STRAVA_APP_KEY, JSON.stringify({ id, secret }));
+  if (prev.id && prev.id !== id) localStorage.removeItem(STRAVA_KEY);   // tokens belong to the old app
+  showStravaAppFields(); updateStravaStatus();
+  if (id && secret) toast('Strava app saved ✓ — now tap Connect Strava');
+}
+function showStravaAppFields() {
+  const a = stravaApp(), idEl = document.getElementById('strava-app-id'), secEl = document.getElementById('strava-app-secret'), note = document.getElementById('strava-app-note');
+  if (idEl && !idEl.value) idEl.value = a.id || '';
+  if (secEl && !secEl.value) secEl.value = a.secret || '';
+  if (note) note.textContent = a.id && a.secret ? 'Saved on this device ✓' : 'Paste both once, then tap Connect Strava.';
+  const c = document.getElementById('btn-strava-auth'); if (c) c.disabled = !(a.id && a.secret);
+}
+(function () { const orig = window.updateStravaStatus; window.updateStravaStatus = function () { const r = orig.apply(this, arguments); showStravaAppFields(); return r; }; })();
 </script>
 
 <nav class="nav">
