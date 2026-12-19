@@ -1459,6 +1459,7 @@ textarea.actual-input:disabled { background: var(--win-face); }
     <div class="card-header"><span class="card-title">Strava</span><span id="strava-status" style="font-size:12px;color:#444444">...</span></div>
     <div class="card-body">
       <button id="btn-strava-auth" onclick="connectStrava()" class="settings-btn" style="background:#FC4C02;color:#fff;font-weight:bold;text-align:center">Connect Strava</button>
+      <button onclick="pasteStravaConnection()" class="settings-btn" style="text-align:center">Paste connection (from Safari)</button>
       <button id="btn-strava" onclick="syncStrava()" class="settings-btn" style="background:#FC4C02;color:#fff;font-weight:bold;text-align:center">Sync Strava Runs</button>
       <button onclick="disconnectStrava()" class="settings-btn" style="text-align:center">Disconnect Strava</button>
       <div style="margin-top:10px">
@@ -5529,6 +5530,260 @@ importCSV = function() {
   input.click();
 };
 
+
+// ── IMPROVEMENTS (Dec 2026): auto-save, recent-log guides, decimals, Strava hand-off ──────────
+(function () {
+  const css = document.createElement('style');
+  css.textContent = `
+    .prev-guide { margin: 4px 0 6px; font-size: 12px; line-height: 1.35; color: #555; opacity: .6; font-style: italic; }
+    .prev-guide:empty { display: none; }
+    .prev-guide .pg-date { font-style: normal; font-weight: bold; margin-right: 4px; }
+    .prev-guide.lyd { color: #00006B; }
+    #autosave-status { padding: 0 16px 6px; font-size: 11px; color: #555; text-align: center; min-height: 14px; }
+    .strava-handoff { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .strava-handoff .box { background: #fff; border: 2px solid #000; max-width: 360px; padding: 16px; font-size: 14px; line-height: 1.45; }
+    .strava-handoff button { margin-top: 10px; width: 100%; }`;
+  document.head.appendChild(css);
+})();
+
+// ---------- 4) decimals everywhere (RPE 7.5, sleep 6.5, …) ----------
+(function () {
+  const fix = el => { if (el.dataset.dec) return; el.dataset.dec = '1'; el.step = 'any'; el.setAttribute('inputmode', 'decimal'); };
+  const all = root => root.querySelectorAll && root.querySelectorAll('input[type="number"]').forEach(fix);
+  all(document);
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches && n.matches('input[type="number"]')) fix(n); all(n); } })))
+    .observe(document.body, { childList: true, subtree: true });
+})();
+
+// ---------- 2) no Plan boxes; your last 2 logs of that exercise as a faded guide ----------
+const normExName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const shortDate = key => { const d = safeDateFromKey(String(key).slice(0, 10)); return d && !isNaN(d) ? `${MONTH_NAMES[d.getMonth()]} ${d.getDate()}` : String(key).slice(0, 10); };
+function recentExerciseLogs(name, owner, excludeKey) {
+  const want = normExName(name); if (!want) return [];
+  const store = owner === 'lydia' ? loadLyd() : loadAll();
+  const hits = [];
+  Object.keys(store).forEach(key => {
+    if (key === excludeKey) return;
+    const s = store[key]; if (!s || !Array.isArray(s.exercises)) return;
+    s.exercises.forEach(ex => {
+      if (ex && String(ex.actual || '').trim() && normExName(ex.name) === want) hits.push({ key, actual: String(ex.actual).trim() });
+    });
+  });
+  hits.sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
+  return hits.slice(0, 2);
+}
+function guideHTML(list) {
+  return list.map(h => `<div><span class="pg-date">${esc(shortDate(h.key))}</span>${esc(h.actual).replace(/\n/g, ' · ')}</div>`).join('');
+}
+function updateExerciseGuide(i) {
+  const s = activeSession; if (!s) return;
+  const nameEl = document.getElementById('ex-name-' + i); if (!nameEl) return;
+  const key = s._sessionKey || '';
+  const lydOnly = isLydOnlySession(s);
+  const g = document.getElementById('ex-guide-' + i);
+  if (g) g.innerHTML = guideHTML(recentExerciseLogs(nameEl.value, lydOnly ? 'lydia' : 'tyler', key));
+  const lg = document.getElementById('lyd-guide-' + i);
+  if (lg) lg.innerHTML = guideHTML(recentExerciseLogs(nameEl.value, 'lydia', key));
+}
+(function () {
+  const orig = window.renderLog;
+  window.renderLog = function () {
+    orig.apply(this, arguments);
+    const s = activeSession; if (!s || s.workoutType === 'Class' || s.isClass) return;
+    for (let i = 0; i < 7; i++) {
+      const plan = document.getElementById('ex-plan-' + i);
+      if (plan) { const lab = plan.previousElementSibling; if (lab && lab.classList.contains('field-label')) lab.remove(); plan.remove(); }
+      const block = document.getElementById('ex-block-' + i); if (!block) continue;
+      const body = block.querySelector('.ex-body');
+      if (body) body.insertAdjacentHTML('afterbegin', `<div class="prev-guide" id="ex-guide-${i}"></div>`);
+      const lydTa = document.getElementById('lyd-actual-' + i);
+      if (lydTa) lydTa.insertAdjacentHTML('beforebegin', `<div class="prev-guide lyd" id="lyd-guide-${i}"></div>`);
+      const nameEl = document.getElementById('ex-name-' + i);
+      if (nameEl) { let t = 0; nameEl.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => updateExerciseGuide(i), 250); }); }
+      updateExerciseGuide(i);
+    }
+    const absPlan = document.getElementById('abs-plan');
+    if (absPlan) { const lab = absPlan.previousElementSibling; if (lab && lab.classList.contains('field-label')) lab.remove(); absPlan.remove(); }
+    const saveBtn = [...document.querySelectorAll('#log-content .btn-primary')].pop();
+    if (saveBtn && !document.getElementById('autosave-status')) saveBtn.insertAdjacentHTML('beforebegin', '<div id="autosave-status"></div>');
+    autoSaveStatus();
+  };
+})();
+
+// ---------- 1) auto-save while you fill a session in ----------
+let autoSaveTimer = 0, autoSaveDirty = false, lastAutoSaveAt = 0;
+const autoNewKeys = new Set();   // sessions that exist only because auto-save created them
+function autoSaveStatus(text) {
+  const el = document.getElementById('autosave-status'); if (!el) return;
+  el.textContent = text || (lastAutoSaveAt ? 'Auto-saved ' + new Date(lastAutoSaveAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Saves automatically as you type');
+}
+function sessionHasContent(s) {
+  if (!s) return false;
+  const vals = [s.warmupActual, s.jumpsActual, s.absActual, s.miles, s.time, s.sleep, s.readiness, s.soreness, s.knee, s.hamstring, s.rpe, s.notes, s.className, s.lydAbsActual, s.lydRpe, s.lydClassNotes];
+  (s.exercises || []).forEach(e => { if (e) vals.push(e.name, e.actual); });
+  (s.lydExercises || []).forEach(e => { if (e) vals.push(e.actual); });
+  return vals.some(v => String(v || '').trim());
+}
+function persistActiveSession() {
+  const s = activeSession; if (!s) return null;
+  let key, wasNew;
+  if (isLydOnlySession(s)) {
+    const lyd = loadLyd();
+    key = s._sessionKey || s.sessionKey || '';
+    if (!key || baseSessionDate(key) !== s.date) key = nextSessionKey(s.date, Object.assign({}, loadAll(), lyd));
+    wasNew = !lyd[key];
+    s._sessionKey = key;
+    lyd[key] = makeLydiaEntryFromActiveSession(key);
+    saveLyd(lyd);
+  } else {
+    const before = s._sessionKey && loadAll()[s._sessionKey];
+    key = saveLog(new Date(s.date + 'T00:00:00'), s);
+    wasNew = !before;
+    const lyd = loadLyd();
+    if (s.withLydia) { lyd[key] = makeLydiaEntryFromActiveSession(key); saveLyd(lyd); }
+    else if (lyd[key] && lyd[key].withTyler) { delete lyd[key]; saveLyd(lyd); }
+  }
+  if (wasNew) autoNewKeys.add(key);
+  return key;
+}
+function logPageOpen() { const p = document.getElementById('page-log'); return !!(p && p.classList.contains('active')); }
+function flushAutoSave() {
+  clearTimeout(autoSaveTimer); autoSaveTimer = 0;
+  if (!autoSaveDirty || !activeSession || !document.getElementById('log-content')) return;
+  autoSaveDirty = false;
+  try {
+    collectFormData();
+    if (!sessionHasContent(activeSession)) return;
+    persistActiveSession();
+    lastAutoSaveAt = Date.now(); autoSaveStatus();
+  } catch (e) { console.log('auto-save failed', e); autoSaveStatus('Auto-save problem — use Save'); }
+}
+function scheduleAutoSave() {
+  if (!activeSession) return;
+  autoSaveDirty = true; autoSaveStatus('Saving…');
+  clearTimeout(autoSaveTimer); autoSaveTimer = setTimeout(flushAutoSave, 1200);
+}
+(function () {
+  const lc = document.getElementById('log-content');
+  if (lc) {
+    lc.addEventListener('input', scheduleAutoSave);
+    lc.addEventListener('change', scheduleAutoSave);
+    lc.addEventListener('click', e => { if (e.target.closest('.ss-toggle, .lock-btn, .lyd-toggle-row')) setTimeout(scheduleAutoSave, 0); });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutoSave(); });
+  window.addEventListener('pagehide', flushAutoSave);
+  const origShow = window.show;
+  window.show = function (name) { if (name !== 'log' && logPageOpen()) flushAutoSave(); return origShow.apply(this, arguments); };
+  const origSave = window.saveSession;
+  window.saveSession = function () {
+    clearTimeout(autoSaveTimer); autoSaveDirty = false;
+    const key = activeSession && activeSession._sessionKey;
+    const r = origSave.apply(this, arguments);
+    if (key) autoNewKeys.delete(key);
+    lastAutoSaveAt = 0;
+    return r;
+  };
+  const origClear = window.clearSession;
+  window.clearSession = function () {
+    clearTimeout(autoSaveTimer); autoSaveDirty = false;
+    const key = activeSession && activeSession._sessionKey;
+    if (key && autoNewKeys.has(key)) {
+      if (!confirm('Discard this workout? It was auto-saved, so discarding deletes it.')) return;
+      removeSessionByKey(key); autoNewKeys.delete(key);
+      activeSession = null; lastAutoSaveAt = 0;
+      toast('Session discarded');
+      show('today'); renderToday(); renderHistory();
+      return;
+    }
+    lastAutoSaveAt = 0;
+    return origClear.apply(this, arguments);
+  };
+})();
+
+// ---------- 3) Strava: connecting from the home-screen app ----------
+// On iPhone the home-screen app sends you to Safari to approve Strava, and Safari keeps its own storage,
+// so the app never saw the connection. Now Safari finishes the connection and offers a one-tap copy,
+// and Settings has a one-tap paste.
+const STRAVA_HANDOFF_PREFIX = 'TRAINSTRAVA:';
+function isHomeScreenApp() { return !!(window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)); }
+function isPhoneBrowser() { return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent); }
+function showStravaHandoff(refresh) {
+  const wrap = document.createElement('div');
+  wrap.className = 'strava-handoff';
+  wrap.innerHTML = `<div class="box"><b>Strava is connected ✓</b>
+    <p>If you use Train from your home screen, it keeps its own data, so give it this connection:</p>
+    <ol style="padding-left:18px;margin:6px 0"><li>Tap <b>Copy connection</b></li><li>Open Train from your home screen</li><li>Settings → Strava → <b>Paste connection</b></li></ol>
+    <button class="settings-btn" style="background:#FC4C02;color:#fff;font-weight:bold" data-copy>Copy connection</button>
+    <button class="settings-btn" data-close>I use Train in this browser — close</button></div>`;
+  wrap.querySelector('[data-copy]').addEventListener('click', async e => {
+    try { await navigator.clipboard.writeText(STRAVA_HANDOFF_PREFIX + refresh); e.target.textContent = 'Copied ✓ — now open Train'; }
+    catch (err) { prompt('Copy this, then paste it in Train → Settings → Strava:', STRAVA_HANDOFF_PREFIX + refresh); }
+  });
+  wrap.querySelector('[data-close]').addEventListener('click', () => wrap.remove());
+  document.body.appendChild(wrap);
+}
+async function pasteStravaConnection() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (e) { text = ''; }
+  if (!text) text = prompt('Paste the Strava connection you copied:') || '';
+  const m = String(text).trim().match(/^(?:TRAINSTRAVA:)?([A-Za-z0-9]{20,})$/);
+  if (!m) { toast('That isn\u2019t a Strava connection — copy it again from Safari'); return; }
+  const previous = localStorage.getItem(STRAVA_KEY);
+  saveStravaTokens({ refresh_token: m[1], access_token: null, expires_at: 0, scope: 'read,activity:read_all' });
+  const tok = await getValidStravaToken();
+  if (!tok) { if (previous) localStorage.setItem(STRAVA_KEY, previous); else localStorage.removeItem(STRAVA_KEY); }
+  updateStravaStatus();
+  if (tok) { toast('Strava connected ✓ — syncing'); syncStrava(); }
+  else toast('That connection didn\u2019t work — tap Connect Strava again');
+}
+function connectStrava() {
+  const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  localStorage.setItem('wt_strava_oauth_state', state);
+  const params = new URLSearchParams({
+    client_id: STRAVA_CLIENT_ID, redirect_uri: currentRedirectUri(), response_type: 'code',
+    approval_prompt: 'auto', scope: 'read,activity:read_all', state
+  });
+  window.location.href = 'https://www.strava.com/oauth/authorize?' + params.toString();
+}
+async function exchangeStravaCode(code, scope) {
+  try {
+    const res = await fetch('https://www.strava.com/oauth/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: STRAVA_CLIENT_ID, client_secret: STRAVA_CLIENT_SECRET, code, grant_type: 'authorization_code' })
+    });
+    const d = await res.json();
+    if (d.refresh_token) {
+      saveStravaTokens({ refresh_token: d.refresh_token, access_token: d.access_token, expires_at: d.expires_at, scope: scope || d.scope || '' });
+      updateStravaStatus();
+      return d.refresh_token;
+    }
+    alert('Strava didn\u2019t accept the connection (' + (d.message || 'error') + '). Tap Connect Strava again.');
+  } catch (e) { alert('Couldn\u2019t reach Strava: ' + e.message); }
+  return null;
+}
+function checkStravaCallback() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code'), scope = params.get('scope') || '', state = params.get('state') || '';
+  if (params.get('error')) {
+    window.history.replaceState({}, '', window.location.pathname);
+    alert(params.get('error') === 'access_denied' ? 'Strava wasn\u2019t connected (you tapped Cancel).' : 'Strava error: ' + params.get('error'));
+    return;
+  }
+  if (!code) return;
+  window.history.replaceState({}, '', window.location.pathname);
+  const expected = localStorage.getItem('wt_strava_oauth_state') || '';
+  if (expected && state && state !== expected) { alert('That Strava approval was for an older attempt. Tap Connect Strava again.'); return; }
+  localStorage.removeItem('wt_strava_oauth_state');
+  const sc = scope.split(',');
+  if (!(sc.includes('activity:read_all') || sc.includes('read_all') || sc.includes('activity:read')))
+    alert('Strava was connected without activity access. Tap Connect Strava again and leave "View data about your private activities" ticked.');
+  exchangeStravaCode(code, scope).then(refresh => {
+    if (!refresh) return;
+    // came back in a browser other than the home-screen app (or with no record of starting here): offer the hand-off
+    if (!isHomeScreenApp() && (isPhoneBrowser() || !expected)) showStravaHandoff(refresh);
+    else { toast('Strava connected ✓ — syncing'); syncStrava(); }
+  });
+}
 </script>
 
 <nav class="nav">
