@@ -4414,7 +4414,7 @@ async function syncStrava() {
     if (!token) { toast('Token refresh failed — reconnect Strava'); return; }
     const res = await fetch('https://www.strava.com/api/v3/athlete/activities?per_page=30', { headers: { Authorization: 'Bearer ' + token } });
     const acts = await res.json();
-    if (!Array.isArray(acts)) { toast('Strava: ' + (acts && acts.message ? acts.message : JSON.stringify(acts))); return; }
+    if (!Array.isArray(acts)) { await explainStravaRefusal(token, res.status, acts); return; }
     const logs = loadAll(); let synced = 0, skipped = 0;
     acts.forEach(act => {
       if (!['Run','Walk','Hike','VirtualRun'].includes(act.type)) return;
@@ -5856,6 +5856,25 @@ function checkStravaCallback() {
     if (!isHomeScreenApp() && (isPhoneBrowser() || !expected)) showStravaHandoff(refresh);
     else { toast('Strava connected ✓ — syncing'); syncStrava(); }
   });
+}
+
+// Strava said no: work out why and say it plainly (which account is connected, what access it has)
+async function explainStravaRefusal(token, status, body) {
+  const t = getStravaTokens() || {};
+  const detail = body && body.errors && body.errors.length ? body.errors.map(e => [e.resource, e.field, e.code].filter(Boolean).join(' ')).join('; ') : '';
+  let who = '';
+  try {
+    const r = await fetch('https://www.strava.com/api/v3/athlete', { headers: { Authorization: 'Bearer ' + token } });
+    const a = await r.json();
+    who = a && a.id ? `${a.firstname || ''} ${a.lastname || ''} (athlete ${a.id})`.trim() : `couldn't read the account (${r.status} ${a && a.message || ''})`;
+  } catch (e) { who = 'couldn\u2019t read the account'; }
+  const scope = t.scope || 'unknown';
+  let hint = '';
+  if (status === 403) hint = 'Strava blocked this app for this account. New Strava API apps only work for the account that created them (until Strava approves the app) — check you signed in to the same Strava account that owns the app at strava.com/settings/api.';
+  else if (status === 401 && /activity/.test(detail + scope) === false) hint = 'The connection is missing activity access. Disconnect, Connect again, and leave the activity boxes ticked.';
+  else if (status === 401) hint = 'The connection expired or was revoked. Tap Connect Strava again.';
+  else if (status === 429) hint = 'Strava\u2019s rate limit — wait 15 minutes and try again.';
+  alert(`Strava refused the sync (${status} ${body && body.message || ''}${detail ? ' — ' + detail : ''}).\n\nConnected account: ${who}\nAccess granted: ${scope}\n\n${hint}`);
 }
 </script>
 
